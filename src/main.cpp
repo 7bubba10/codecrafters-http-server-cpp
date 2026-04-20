@@ -72,12 +72,12 @@ int main(int argc, char **argv) {
   // Response messages
   const char* messageOK = "HTTP/1.1 200 OK\r\n\r\n";
   const char* messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
-  const char* message = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 3\r\n\r\nabc";
+  const char* message = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: std::to_string(echoStr.length())\r\n\r\n";
   
   // Respond OK else Respond Error
   if (path == "/") {
     send(client_fd, messageOK, strlen(messageOK), 0);
-  } else if (echoStr == "/echo/")
+  } else if (path.rfind("/echo/", 0) == 0)
   {
     send(client_fd, message, strlen(message), 0);
   }
