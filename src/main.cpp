@@ -53,8 +53,10 @@ int main(int argc, char **argv) {
   int client_fd = accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
   std::cout << "Client connected\n";
   
-  const char* message = "HTTP/1.1 200 OK\r\n\r\n";
-  send(client_fd, message, strlen(message), 0);
+  const char* messageOK = "HTTP/1.1 200 OK\r\n\r\n";
+  const char* messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
+  send(client_fd, messageOK, strlen(messageOK), 0);
+  send(client_fd, messageERR, strlen(messageERR), 1);
 
   close(client_fd);
   close(server_fd);
