@@ -15,6 +15,7 @@ int main(int argc, char **argv) {
 
   std::cout << "Logs from your program will appear here!\n";
 
+  // Create socket
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd < 0) {
     std::cerr << "Failed to create server socket\n";
@@ -28,7 +29,8 @@ int main(int argc, char **argv) {
     std::cerr << "setsockopt failed\n";
     return 1;
   }
-
+  
+  // Bind to port 4221
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = INADDR_ANY;
@@ -39,12 +41,14 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // Listen for connections up to 5 pending connections can queue
   int connection_backlog = 5;
   if (listen(server_fd, connection_backlog) != 0) {
     std::cerr << "listen failed\n";
     return 1;
   }
 
+  // Accept a connection
   struct sockaddr_in client_addr;
   int client_addr_len = sizeof(client_addr);
 
@@ -53,28 +57,30 @@ int main(int argc, char **argv) {
   int client_fd = accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
   std::cout << "Client connected\n";
 
+  // Read request into buffer
   char buffer[1024];
   size_t bytes_read = recv(client_fd, buffer, sizeof(buffer), 0);
 
+  // Parse the parts of request then get path 
   std::string request(buffer,bytes_read);
   size_t first_space = request.find(' ');
   size_t second_space = request.find(' ', first_space + 1);
-  std::string path = request.substr(second_space, sizeof(first_space) - 1);
+  std::string path = request.substr(first_space + 1, second_space - first_space - 1);
 
 
-  
+  // Response messages
   const char* messageOK = "HTTP/1.1 200 OK\r\n\r\n";
   const char* messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
 
+  // Respond OK else Respond Error
   if (path == "/") {
     send(client_fd, messageOK, strlen(messageOK), 0);
   } 
   else {
-    send(client_fd, messageERR, strlen(messageERR), 1);
+    send(client_fd, messageERR, strlen(messageERR), 0);
   }
   
-  
-
+  // Close connection
   close(client_fd);
   close(server_fd);
 
