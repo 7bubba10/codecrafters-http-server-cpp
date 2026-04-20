@@ -71,11 +71,15 @@ int main(int argc, char **argv) {
   // Response messages
   const char* messageOK = "HTTP/1.1 200 OK\r\n\r\n";
   const char* messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
+  const char* message = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 3\r\n\r\nabc";
 
   // Respond OK else Respond Error
   if (path == "/") {
     send(client_fd, messageOK, strlen(messageOK), 0);
-  } 
+  } else if (path == "/echo/abc")
+  {
+    send(client_fd, message, strlen(message), 0);
+  }
   else {
     send(client_fd, messageERR, strlen(messageERR), 0);
   }
