@@ -54,12 +54,26 @@ int main(int argc, char **argv) {
   std::cout << "Client connected\n";
 
   char buffer[1024];
-  size_t bytes_read = recv(client_fd, buffer, strlen(buffer), 0);
+  size_t bytes_read = recv(client_fd, buffer, sizeof(buffer), 0);
+
+  std::string request(buffer,bytes_read);
+  size_t first_space = request.find(' ');
+  size_t second_space = request.find(' ', first_space + 1);
+  std::string path = request.substr(second_space, sizeof(first_space) - 1);
+
+
   
   const char* messageOK = "HTTP/1.1 200 OK\r\n\r\n";
   const char* messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
-  send(client_fd, messageOK, strlen(messageOK), 0);
-  send(client_fd, messageERR, strlen(messageERR), 1);
+
+  if (path == "/") {
+    send(client_fd, messageOK, strlen(messageOK), 0);
+  } 
+  else {
+    send(client_fd, messageERR, strlen(messageERR), 1);
+  }
+  
+  
 
   close(client_fd);
   close(server_fd);
