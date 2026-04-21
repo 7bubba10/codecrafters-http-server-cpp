@@ -85,12 +85,14 @@ int main(int argc, char **argv) {
     + std::to_string(echoStr.length()) +"\r\n\r\n" + echoStr;
     send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
   }
-  else if (path.rfind("/user-agent", 0) == 16)
+  else if (path.rfind("/user-agent", 0) == 0)
   {
     // Extract user-agent
-    std::string userAgentStr = path.substr(11);
+    size_t agentFirst_space = request.find("User-Agent: ");
+    size_t aegentSecond_space = request.find("\r\n", agentFirst_space + 1);
+    std::string agentPath = request.substr(agentFirst_space + 12, aegentSecond_space - agentFirst_space - 1);
     std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
-    + std::to_string(userAgentStr.length()) +"\r\n\r\n" + userAgentStr;
+    + std::to_string((int)agentPath.length()) +"\r\n\r\n" + agentPath;
     send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
   }
   else {
