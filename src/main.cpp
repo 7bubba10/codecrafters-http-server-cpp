@@ -75,12 +75,23 @@ int main(int argc, char **argv) {
   // Respond OK else Respond Error
   if (path == "/") {
     send(client_fd, messageOK, strlen(messageOK), 0);
-  } else if (path.rfind("/echo/", 0) == 0)
+  } 
+  // If path contain /echo/
+  else if (path.rfind("/echo/", 0) == 0)
   {
+    // Extract /echo/
     std::string echoStr = path.substr(6);
     std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-  + std::to_string(echoStr.length()) +"\r\n\r\n" + echoStr;
+    + std::to_string(echoStr.length()) +"\r\n\r\n" + echoStr;
     send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+  }
+  else if (path.rfind("/user-agent", 0) == 0)
+  {
+    // Extract user-agent
+    std::string userAgentStr = path.substr(11);
+    std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
+    + std::to_string(userAgentStr.length()) +"\r\n\r\n" + userAgentStr;
+    send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
   }
   else {
     send(client_fd, messageERR, strlen(messageERR), 0);
