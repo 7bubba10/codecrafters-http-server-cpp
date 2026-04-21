@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
     + std::to_string(echoStr.length()) +"\r\n\r\n" + echoStr;
     send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
   }
-  else if (path.rfind("/user-agent", 0) == 0)
+  else if (path.rfind("/user-agent", 0) == 16)
   {
     // Extract user-agent
     std::string userAgentStr = path.substr(11);
