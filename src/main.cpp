@@ -10,6 +10,48 @@
 #include <thread>
 #include <fstream>
 #include <vector>
+#include <zlib.h>
+
+std::string compress_gzip(const std::string &data)
+{
+  z_stream zs;
+  memset(&zs, 0, sizeof(zs));
+
+  if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 | 16, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+  {
+    throw std::runtime_error("deflateInit2 failed");
+  }
+
+  zs.next_in = (Bytef *)data.data();
+  zs.avail_in = data.size();
+
+  int ret;
+  char outbuffer[32768];
+  std::string outstring;
+
+  // Retrieve the compressed bytes blockwise
+  do
+  {
+    zs.next_out = reinterpret_cast<Bytef *>(outbuffer);
+    zs.avail_out = sizeof(outbuffer);
+
+    ret = deflate(&zs, Z_FINISH);
+
+    if (outstring.size() < zs.total_out)
+    {
+      outstring.append(outbuffer, zs.total_out - outstring.size());
+    }
+  } while (ret == Z_OK);
+
+  deflateEnd(&zs);
+
+  if (ret != Z_STREAM_END)
+  {
+    throw std::runtime_error("Exception during zlib compression");
+  }
+
+  return outstring;
+}
 
 void handleClient(int client_fd, std::string directory)
 {
@@ -43,10 +85,11 @@ void handleClient(int client_fd, std::string directory)
     {
       // Extract /echo/
       std::string echoStr = path.substr(6);
-      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
-      + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
-      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+      std::string compressed = compress_gzip(echoStr);
 
+      // Header send
+      send(client_fd, compressed.c_str(),compressed.size(), 0);
+      // Body send
     }
     // Normal response
     else
@@ -57,7 +100,6 @@ void handleClient(int client_fd, std::string directory)
       + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
       send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
     }
-    
   }
   else if (path.rfind("/user-agent", 0) == 0)
   {
@@ -107,8 +149,8 @@ void handleClient(int client_fd, std::string directory)
 
       // Extract files
       std::string filesString = path.substr(7);
-      
-      // Open the file 
+
+      // Open the file
       std::ofstream file(directory + filesString, std::ios::binary);
       if (!file.is_open())
       {
@@ -116,13 +158,12 @@ void handleClient(int client_fd, std::string directory)
       }
       else
       {
-        file.write(body.c_str(), body.length()); // Write contents of body to file 
+        file.write(body.c_str(), body.length()); // Write contents of body to file
         file.close();
 
         send(client_fd, messageCreated, strlen(messageCreated), 0);
       }
     }
-    
   }
   // Respond Error
   else
