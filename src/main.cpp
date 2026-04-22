@@ -8,8 +8,9 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <thread>
+#include <fstream>
 
-void handleClient(int client_fd)
+void handleClient(int client_fd, std::string directory)
 {
 
   // Read request into buffer
@@ -36,7 +37,8 @@ void handleClient(int client_fd)
   {
     // Extract /echo/
     std::string echoStr = path.substr(6);
-    std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
+    std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
+    + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
     send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
   }
   else if (path.rfind("/user-agent", 0) == 0)
@@ -45,8 +47,37 @@ void handleClient(int client_fd)
     size_t agentFirst_space = request.find("User-Agent: ");
     size_t agentSecond_space = request.find("\r\n", agentFirst_space + 1);
     std::string agentPath = request.substr(agentFirst_space + 12, agentSecond_space - (agentFirst_space + 12));
-    std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string((int)agentPath.length()) + "\r\n\r\n" + agentPath;
+    std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
+    + std::to_string((int)agentPath.length()) + "\r\n\r\n" + agentPath;
     send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
+  }
+  else if (path.rfind("/files/", 0) == 0)
+  {
+    // Extract files
+    std::string filesString = path.substr(7);
+
+    std::ifstream file(directory + filesString, std::ios::binary);
+    if (!file.is_open())
+    {
+      send(client_fd, messageERR, strlen(messageERR), 0);
+    }
+    else
+    {
+      file.seekg(0, std::ios::end);        // Move to end first
+      std::streamsize size = file.tellg(); // Get current pointer position
+      file.seekg(0, std::ios::beg);        // Move pointer to the beginning
+      std::vector<char> buff(size);
+      file.read(buff.data(), size);
+
+      std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
+      + std::to_string(size) + "\r\n\r\n";
+
+      // First send headers
+      send(client_fd, headers.c_str(), headers.length(), 0);
+
+      // Then send file contents
+      send(client_fd, buff.data(), size, 0);
+    }
   }
   else
   {
@@ -61,6 +92,9 @@ int main(int argc, char **argv)
   std::cerr << std::unitbuf;
 
   std::cout << "Logs from your program will appear here!\n";
+
+  // Get directory
+  std::string directory = argv[2];
 
   // Create socket
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -99,8 +133,7 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  int count;
-
+  // Loop to handle conncurrent connections
   while (true)
   {
     // Accept a connection
@@ -112,14 +145,12 @@ int main(int argc, char **argv)
     int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, (socklen_t *)&client_addr_len);
     std::cout << "Client connected\n";
 
-    std::thread t(handleClient, client_fd);
+    std::thread t(handleClient, client_fd, directory);
 
     t.detach();
   }
-   // Close connection
-    close(server_fd);
-
-  
+  // Close connection
+  close(server_fd);
 
   return 0;
 }
