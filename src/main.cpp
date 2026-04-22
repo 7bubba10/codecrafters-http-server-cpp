@@ -39,7 +39,7 @@ void handleClient(int client_fd, std::string directory)
   else if (path.rfind("/echo/", 0) == 0)
   {
     // Check if gzip is in the request header
-    if (request.find("Accept-Encoding: gzip") != std::string::npos)
+    if (request.find("gzip") != std::string::npos)
     {
       // Extract /echo/
       std::string echoStr = path.substr(6);
