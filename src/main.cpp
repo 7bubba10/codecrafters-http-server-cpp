@@ -86,10 +86,15 @@ void handleClient(int client_fd, std::string directory)
       // Extract /echo/
       std::string echoStr = path.substr(6);
       std::string compressed = compress_gzip(echoStr);
+      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
+      + std::to_string(compressed.size()) + "\r\n\r\n";
 
       // Header send
-      send(client_fd, compressed.c_str(),compressed.size(), 0);
+      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+
       // Body send
+      send(client_fd, compressed.c_str(), compressed.size(), 0);
+
     }
     // Normal response
     else
@@ -181,7 +186,8 @@ int main(int argc, char **argv)
   std::cout << "Logs from your program will appear here!\n";
 
   // Get directory
-  std::string directory = argv[2];
+  std::string directory = "";
+  if (argc > 2) directory = argv[2];
 
   // Create socket
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
