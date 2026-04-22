@@ -89,8 +89,8 @@ int main(int argc, char **argv) {
   {
     // Extract user-agent
     size_t agentFirst_space = request.find("User-Agent: ");
-    size_t aegentSecond_space = request.find("\r\n", agentFirst_space + 1);
-    std::string agentPath = request.substr(agentFirst_space + 12, aegentSecond_space - agentFirst_space - 1);
+    size_t agentSecond_space = request.find("\r\n", agentFirst_space + 1);
+    std::string agentPath = request.substr(agentSecond_space - (agentFirst_space + 12));
     std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
     + std::to_string((int)agentPath.length()) +"\r\n\r\n" + agentPath;
     send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
