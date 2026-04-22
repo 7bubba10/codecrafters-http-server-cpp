@@ -9,6 +9,7 @@
 #include <netdb.h>
 #include <thread>
 #include <fstream>
+#include <vector>
 
 void handleClient(int client_fd, std::string directory)
 {
