@@ -23,12 +23,14 @@ void handleClient(int client_fd, std::string directory)
   size_t first_space = request.find(' ');
   size_t second_space = request.find(' ', first_space + 1);
   std::string path = request.substr(first_space + 1, second_space - first_space - 1);
+  std::string method = request.substr(0, first_space); // HTTP Method
 
   // Response messages
   const char *messageOK = "HTTP/1.1 200 OK\r\n\r\n";
   const char *messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
+  const char *messageCreated = "HTTP/1.1 201 Created\r\n\r\n";
 
-  // Respond OK else Respond Error
+  // Respond OK
   if (path == "/")
   {
     send(client_fd, messageOK, strlen(messageOK), 0);
@@ -54,32 +56,60 @@ void handleClient(int client_fd, std::string directory)
   }
   else if (path.rfind("/files/", 0) == 0)
   {
-    // Extract files
-    std::string filesString = path.substr(7);
-
-    std::ifstream file(directory + filesString, std::ios::binary);
-    if (!file.is_open())
+    if (method == "GET")
     {
-      send(client_fd, messageERR, strlen(messageERR), 0);
+      // Extract files
+      std::string filesString = path.substr(7);
+
+      std::ifstream file(directory + filesString, std::ios::binary);
+      if (!file.is_open())
+      {
+        send(client_fd, messageERR, strlen(messageERR), 0);
+      }
+      else
+      {
+        file.seekg(0, std::ios::end);        // Move to end first
+        std::streamsize size = file.tellg(); // Get current pointer position
+        file.seekg(0, std::ios::beg);        // Move pointer to the beginning
+        std::vector<char> buff(size);        // Read the content
+        file.read(buff.data(), size);
+
+        std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
+        + std::to_string(size) + "\r\n\r\n";
+
+        // First send headers
+        send(client_fd, headers.c_str(), headers.length(), 0);
+
+        // Then send file contents
+        send(client_fd, buff.data(), size, 0);
+      }
     }
-    else
+    else if (method == "POST")
     {
-      file.seekg(0, std::ios::end);        // Move to end first
-      std::streamsize size = file.tellg(); // Get current pointer position
-      file.seekg(0, std::ios::beg);        // Move pointer to the beginning
-      std::vector<char> buff(size);
-      file.read(buff.data(), size);
+      // Extract the body from the request
+      size_t bodyStart = request.find("\r\n\r\n") + 4;
+      std::string body = request.substr(bodyStart);
 
-      std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
-      + std::to_string(size) + "\r\n\r\n";
+      // Extract files
+      std::string filesString = path.substr(7);
+      
+      // Open the file 
+      std::ofstream file(directory + filesString, std::ios::binary);
+      if (!file.is_open())
+      {
+        send(client_fd, messageERR, strlen(messageERR), 0);
+      }
+      else
+      {
+        file.write(body.c_str(), body.length()); // Write contents of body to file 
+        file.close();
 
-      // First send headers
-      send(client_fd, headers.c_str(), headers.length(), 0);
-
-      // Then send file contents
-      send(client_fd, buff.data(), size, 0);
+        send(client_fd, messageCreated, strlen(messageCreated), 0);
+      }
     }
+    
   }
+  // Respond Error
   else
   {
     send(client_fd, messageERR, strlen(messageERR), 0);
