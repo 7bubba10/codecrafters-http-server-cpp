@@ -38,11 +38,26 @@ void handleClient(int client_fd, std::string directory)
   // If path contain /echo/
   else if (path.rfind("/echo/", 0) == 0)
   {
-    // Extract /echo/
-    std::string echoStr = path.substr(6);
-    std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-    + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
-    send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+    // Check if gzip is in the request header
+    if (request.find("Accept-Encoding: gzip") != std::string::npos)
+    {
+      // Extract /echo/
+      std::string echoStr = path.substr(6);
+      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
+      + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
+      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+
+    }
+    // Normal response
+    else
+    {
+      // Extract /echo/
+      std::string echoStr = path.substr(6);
+      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
+      + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
+      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+    }
+    
   }
   else if (path.rfind("/user-agent", 0) == 0)
   {
