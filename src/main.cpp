@@ -72,15 +72,14 @@ void handleClient(int client_fd, std::string directory)
     std::string path = request.substr(first_space + 1, second_space - first_space - 1);
     std::string method = request.substr(0, first_space); // HTTP Method
 
-    // Response messages
-    const char *messageOK = "HTTP/1.1 200 OK\r\n\r\n";
-    const char *messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
-    const char *messageCreated = "HTTP/1.1 201 Created\r\n\r\n";
+    bool shouldClose = request.find("Connection: close") != std::string::npos;
+    std::string connectionHeader = shouldClose ? "Connection: close\r\n" : "";
 
     // Respond OK
     if (path == "/")
     {
-      send(client_fd, messageOK, strlen(messageOK), 0);
+      std::string responseOK = "HTTP/1.1 200 OK\r\n" + connectionHeader + "\r\n";
+      send(client_fd, responseOK.c_str(), responseOK.length(), 0);
     }
     // If path contain /echo/
     else if (path.rfind("/echo/", 0) == 0)
@@ -92,7 +91,7 @@ void handleClient(int client_fd, std::string directory)
         std::string echoStr = path.substr(6);
         std::string compressed = compress_gzip(echoStr);
         std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
-        + std::to_string(compressed.size()) + "\r\n\r\n";
+        + std::to_string(compressed.size()) + "\r\n" + connectionHeader + "\r\n";
 
         // Header send
         send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
@@ -106,7 +105,7 @@ void handleClient(int client_fd, std::string directory)
         // Get string after /echo/
         std::string echoStr = path.substr(6);
         std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-        + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
+        + std::to_string(echoStr.length()) + "\r\n" + connectionHeader + "\r\n" + echoStr;
         send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
       }
     }
@@ -117,7 +116,7 @@ void handleClient(int client_fd, std::string directory)
       size_t agentSecond_space = request.find("\r\n", agentFirst_space + 1);
       std::string agentPath = request.substr(agentFirst_space + 12, agentSecond_space - (agentFirst_space + 12));
       std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-      + std::to_string((int)agentPath.length()) + "\r\n\r\n" + agentPath;
+      + std::to_string((int)agentPath.length()) + "\r\n" + connectionHeader + "\r\n" + agentPath;
       send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
     }
     else if (path.rfind("/files/", 0) == 0)
@@ -130,7 +129,8 @@ void handleClient(int client_fd, std::string directory)
         std::ifstream file(directory + filesString, std::ios::binary);
         if (!file.is_open())
         {
-          send(client_fd, messageERR, strlen(messageERR), 0);
+          std::string responseERR = "HTTP/1.1 404 Not Found\r\n" + connectionHeader + "\r\n";
+          send(client_fd, responseERR.c_str(), responseERR.length(), 0);
         }
         else
         {
@@ -141,7 +141,7 @@ void handleClient(int client_fd, std::string directory)
           file.read(buff.data(), size);
 
           std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
-          + std::to_string(size) + "\r\n\r\n";
+          + std::to_string(size) + "\r\n" + connectionHeader + "\r\n";
 
           // First send headers
           send(client_fd, headers.c_str(), headers.length(), 0);
@@ -163,22 +163,28 @@ void handleClient(int client_fd, std::string directory)
         std::ofstream file(directory + filesString, std::ios::binary);
         if (!file.is_open())
         {
-          send(client_fd, messageERR, strlen(messageERR), 0);
+          std::string responseERR = "HTTP/1.1 404 Not Found\r\n" + connectionHeader + "\r\n";
+          send(client_fd, responseERR.c_str(), responseERR.length(), 0);
         }
         else
         {
           file.write(body.c_str(), body.length()); // Write contents of body to file
           file.close();
 
-          send(client_fd, messageCreated, strlen(messageCreated), 0);
+          // Created message response
+          std::string responseCreated = "HTTP/1.1 201 Created\r\n" + connectionHeader + "\r\n";
+          send(client_fd, responseCreated.c_str(), responseCreated.length(), 0);
         }
       }
     }
     // Respond Error
     else
     {
-      send(client_fd, messageERR, strlen(messageERR), 0);
+      std::string responseERR = "HTTP/1.1 404 Not Found\r\n" + connectionHeader + "\r\n";
+      send(client_fd, responseERR.c_str(), responseERR.length(), 0);
     }
+    
+    if (shouldClose) break;
   }
 }
 
