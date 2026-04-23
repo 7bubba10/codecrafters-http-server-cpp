@@ -186,6 +186,8 @@ void handleClient(int client_fd, std::string directory)
     
     if (shouldClose) break;
   }
+
+  close(client_fd);
 }
 
 int main(int argc, char **argv)
