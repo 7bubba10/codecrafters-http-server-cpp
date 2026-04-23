@@ -56,124 +56,129 @@ std::string compress_gzip(const std::string &data)
 void handleClient(int client_fd, std::string directory)
 {
 
-  // Read request into buffer
+  // Buffer to store data
   char buffer[1024];
-  size_t bytes_read = recv(client_fd, buffer, sizeof(buffer), 0);
 
-  // Parse the parts of request then get path
-  std::string request(buffer, bytes_read);
-  size_t first_space = request.find(' ');
-  size_t second_space = request.find(' ', first_space + 1);
-  std::string path = request.substr(first_space + 1, second_space - first_space - 1);
-  std::string method = request.substr(0, first_space); // HTTP Method
-
-  // Response messages
-  const char *messageOK = "HTTP/1.1 200 OK\r\n\r\n";
-  const char *messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
-  const char *messageCreated = "HTTP/1.1 201 Created\r\n\r\n";
-
-  // Respond OK
-  if (path == "/")
+  while (true)
   {
-    send(client_fd, messageOK, strlen(messageOK), 0);
-  }
-  // If path contain /echo/
-  else if (path.rfind("/echo/", 0) == 0)
-  {
-    // Check if gzip is in the request header
-    if (request.find("gzip") != std::string::npos)
+    // Read request into buffer
+    size_t bytes_read = recv(client_fd, buffer, sizeof(buffer), 0);
+    if (bytes_read <= 0) break; // Connection closed
+
+    // Parse the parts of request then get path
+    std::string request(buffer, bytes_read);
+    size_t first_space = request.find(' ');
+    size_t second_space = request.find(' ', first_space + 1);
+    std::string path = request.substr(first_space + 1, second_space - first_space - 1);
+    std::string method = request.substr(0, first_space); // HTTP Method
+
+    // Response messages
+    const char *messageOK = "HTTP/1.1 200 OK\r\n\r\n";
+    const char *messageERR = "HTTP/1.1 404 Not Found\r\n\r\n";
+    const char *messageCreated = "HTTP/1.1 201 Created\r\n\r\n";
+
+    // Respond OK
+    if (path == "/")
     {
-      // Extract /echo/
-      std::string echoStr = path.substr(6);
-      std::string compressed = compress_gzip(echoStr);
-      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
-      + std::to_string(compressed.size()) + "\r\n\r\n";
-
-      // Header send
-      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
-
-      // Body send
-      send(client_fd, compressed.c_str(), compressed.size(), 0);
-
+      send(client_fd, messageOK, strlen(messageOK), 0);
     }
-    // Normal response
+    // If path contain /echo/
+    else if (path.rfind("/echo/", 0) == 0)
+    {
+      // Check if gzip is in the request header
+      if (request.find("gzip") != std::string::npos)
+      {
+        // Get string after /echo/
+        std::string echoStr = path.substr(6);
+        std::string compressed = compress_gzip(echoStr);
+        std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: " 
+        + std::to_string(compressed.size()) + "\r\n\r\n";
+
+        // Header send
+        send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+
+        // Body send
+        send(client_fd, compressed.c_str(), compressed.size(), 0);
+      }
+      // Normal response
+      else
+      {
+        // Get string after /echo/
+        std::string echoStr = path.substr(6);
+        std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
+        + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
+        send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+      }
+    }
+    else if (path.rfind("/user-agent", 0) == 0)
+    {
+      // Extract user-agent
+      size_t agentFirst_space = request.find("User-Agent: ");
+      size_t agentSecond_space = request.find("\r\n", agentFirst_space + 1);
+      std::string agentPath = request.substr(agentFirst_space + 12, agentSecond_space - (agentFirst_space + 12));
+      std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
+      + std::to_string((int)agentPath.length()) + "\r\n\r\n" + agentPath;
+      send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
+    }
+    else if (path.rfind("/files/", 0) == 0)
+    {
+      if (method == "GET")
+      {
+        // Extract files
+        std::string filesString = path.substr(7);
+
+        std::ifstream file(directory + filesString, std::ios::binary);
+        if (!file.is_open())
+        {
+          send(client_fd, messageERR, strlen(messageERR), 0);
+        }
+        else
+        {
+          file.seekg(0, std::ios::end);        // Move to end first
+          std::streamsize size = file.tellg(); // Get current pointer position
+          file.seekg(0, std::ios::beg);        // Move pointer to the beginning
+          std::vector<char> buff(size);        // Read the content
+          file.read(buff.data(), size);
+
+          std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
+          + std::to_string(size) + "\r\n\r\n";
+
+          // First send headers
+          send(client_fd, headers.c_str(), headers.length(), 0);
+
+          // Then send file contents
+          send(client_fd, buff.data(), size, 0);
+        }
+      }
+      else if (method == "POST")
+      {
+        // Extract the body from the request
+        size_t bodyStart = request.find("\r\n\r\n") + 4;
+        std::string body = request.substr(bodyStart);
+
+        // Extract files
+        std::string filesString = path.substr(7);
+
+        // Open the file
+        std::ofstream file(directory + filesString, std::ios::binary);
+        if (!file.is_open())
+        {
+          send(client_fd, messageERR, strlen(messageERR), 0);
+        }
+        else
+        {
+          file.write(body.c_str(), body.length()); // Write contents of body to file
+          file.close();
+
+          send(client_fd, messageCreated, strlen(messageCreated), 0);
+        }
+      }
+    }
+    // Respond Error
     else
     {
-      // Extract /echo/
-      std::string echoStr = path.substr(6);
-      std::string echoResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-      + std::to_string(echoStr.length()) + "\r\n\r\n" + echoStr;
-      send(client_fd, echoResponse.c_str(), echoResponse.length(), 0);
+      send(client_fd, messageERR, strlen(messageERR), 0);
     }
-  }
-  else if (path.rfind("/user-agent", 0) == 0)
-  {
-    // Extract user-agent
-    size_t agentFirst_space = request.find("User-Agent: ");
-    size_t agentSecond_space = request.find("\r\n", agentFirst_space + 1);
-    std::string agentPath = request.substr(agentFirst_space + 12, agentSecond_space - (agentFirst_space + 12));
-    std::string userAgentResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " 
-    + std::to_string((int)agentPath.length()) + "\r\n\r\n" + agentPath;
-    send(client_fd, userAgentResponse.c_str(), userAgentResponse.length(), 0);
-  }
-  else if (path.rfind("/files/", 0) == 0)
-  {
-    if (method == "GET")
-    {
-      // Extract files
-      std::string filesString = path.substr(7);
-
-      std::ifstream file(directory + filesString, std::ios::binary);
-      if (!file.is_open())
-      {
-        send(client_fd, messageERR, strlen(messageERR), 0);
-      }
-      else
-      {
-        file.seekg(0, std::ios::end);        // Move to end first
-        std::streamsize size = file.tellg(); // Get current pointer position
-        file.seekg(0, std::ios::beg);        // Move pointer to the beginning
-        std::vector<char> buff(size);        // Read the content
-        file.read(buff.data(), size);
-
-        std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " 
-        + std::to_string(size) + "\r\n\r\n";
-
-        // First send headers
-        send(client_fd, headers.c_str(), headers.length(), 0);
-
-        // Then send file contents
-        send(client_fd, buff.data(), size, 0);
-      }
-    }
-    else if (method == "POST")
-    {
-      // Extract the body from the request
-      size_t bodyStart = request.find("\r\n\r\n") + 4;
-      std::string body = request.substr(bodyStart);
-
-      // Extract files
-      std::string filesString = path.substr(7);
-
-      // Open the file
-      std::ofstream file(directory + filesString, std::ios::binary);
-      if (!file.is_open())
-      {
-        send(client_fd, messageERR, strlen(messageERR), 0);
-      }
-      else
-      {
-        file.write(body.c_str(), body.length()); // Write contents of body to file
-        file.close();
-
-        send(client_fd, messageCreated, strlen(messageCreated), 0);
-      }
-    }
-  }
-  // Respond Error
-  else
-  {
-    send(client_fd, messageERR, strlen(messageERR), 0);
   }
 }
 
@@ -187,7 +192,8 @@ int main(int argc, char **argv)
 
   // Get directory
   std::string directory = "";
-  if (argc > 2) directory = argv[2];
+  if (argc > 2)
+    directory = argv[2];
 
   // Create socket
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -226,7 +232,7 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  // Loop to handle conncurrent connections
+  // Loop to accept and handle concurrent connections
   while (true)
   {
     // Accept a connection
@@ -242,7 +248,7 @@ int main(int argc, char **argv)
 
     t.detach();
   }
-  // Close connection
+  // Close server socket
   close(server_fd);
 
   return 0;
